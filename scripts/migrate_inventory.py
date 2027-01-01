@@ -74,14 +74,13 @@ def migrate(source_path: Path, target_path: Path, dry_run: bool = False) -> int:
                     for row in rows
                 ],
             )
-
-        migrated_count = dst_conn.execute("SELECT COUNT(*) FROM InventoryItems").fetchone()[0]
-        total_qty = dst_conn.execute("SELECT COALESCE(SUM(QuantityOnHand), 0) FROM InventoryItems").fetchone()[0]
-        src_total_qty = sum(row["QuantityOnHand"] for row in rows)
-        if migrated_count != len(rows):
-            raise RuntimeError(f"Row count mismatch: expected {len(rows)}, found {migrated_count}")
-        if total_qty != src_total_qty:
-            raise RuntimeError(f"Quantity sum mismatch: expected {src_total_qty}, found {total_qty}")
+            migrated_count = dst_conn.execute("SELECT COUNT(*) FROM InventoryItems").fetchone()[0]
+            total_qty = dst_conn.execute("SELECT COALESCE(SUM(QuantityOnHand), 0) FROM InventoryItems").fetchone()[0]
+            src_total_qty = sum(row["QuantityOnHand"] for row in rows)
+            if migrated_count != len(rows):
+                raise RuntimeError(f"Row count mismatch: expected {len(rows)}, found {migrated_count}")
+            if total_qty != src_total_qty:
+                raise RuntimeError(f"Quantity sum mismatch: expected {src_total_qty}, found {total_qty}")
         print(
             f"Migrated {len(rows)} rows (total target rows={migrated_count}, "
             f"source_qty_sum={src_total_qty}, target_qty_sum={total_qty}) "
