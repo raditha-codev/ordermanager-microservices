@@ -26,9 +26,9 @@ public class ProductsController : ControllerBase
         return product is null ? NotFound() : Ok(product);
     }
 
-    [HttpGet("category/{category}")]
+    [HttpGet("category/{*category}")]
     public async Task<IActionResult> GetByCategory(string category, CancellationToken ct)
-        => Ok(await _productService.GetProductsByCategoryAsync(category, ct));
+        => Ok(await _productService.GetProductsByCategoryAsync(Uri.UnescapeDataString(category), ct));
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] Product product, CancellationToken ct)

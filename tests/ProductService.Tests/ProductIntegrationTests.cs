@@ -175,6 +175,41 @@ public class ProductIntegrationTests : IClassFixture<ProductPostgresFixture>
     }
 
     [Fact]
+    public async Task CreateProduct_WithOffsetTimestampAndFractionalCents_NormalizesAndPersists()
+    {
+        var json = """
+            {
+              "name": "Precision Part",
+              "description": "Offset timestamp and fractional cent test",
+              "category": "Parts/Accessories",
+              "price": 19.995,
+              "sku": "PRC-001",
+              "createdAt": "2027-01-01T12:00:00+02:00"
+            }
+            """;
+        using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        var createResponse = await _fixture.Client.PostAsync("/api/products", content);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var created = await createResponse.Content.ReadFromJsonAsync<Product>();
+        Assert.NotNull(created);
+        Assert.Equal(20.00m, created!.Price);
+        Assert.Equal(new DateTime(2027, 1, 1, 10, 0, 0, DateTimeKind.Utc), created.CreatedAt);
+
+        var fetched = await _fixture.Client.GetFromJsonAsync<Product>($"/api/products/{created.Id}");
+        Assert.NotNull(fetched);
+        Assert.Equal(created.Price, fetched!.Price);
+
+        var bySlashCategory = await _fixture.Client.GetFromJsonAsync<List<Product>>("/api/products/category/Parts/Accessories");
+        Assert.NotNull(bySlashCategory);
+        Assert.Contains(bySlashCategory!, p => p.Id == created.Id);
+
+        var byEncodedCategory = await _fixture.Client.GetFromJsonAsync<List<Product>>("/api/products/category/Parts%2FAccessories");
+        Assert.NotNull(byEncodedCategory);
+        Assert.Contains(byEncodedCategory!, p => p.Id == created.Id);
+    }
+
+    [Fact]
     public async Task HealthAndMetricsEndpoints_ReturnExpectedResponses()
     {
         var healthResponse = await _fixture.Client.GetAsync("/health");

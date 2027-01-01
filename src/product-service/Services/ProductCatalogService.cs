@@ -52,8 +52,15 @@ public class ProductCatalogService
             return new CreateProductResult(CreateProductOutcome.DuplicateSku, null);
 
         product.Id = 0;
-        if (product.CreatedAt == default)
-            product.CreatedAt = DateTime.UtcNow;
+        product.Price = Math.Round(product.Price, 2, MidpointRounding.AwayFromZero);
+        product.CreatedAt = product.CreatedAt == default
+            ? DateTime.UtcNow
+            : product.CreatedAt.Kind switch
+            {
+                DateTimeKind.Utc => product.CreatedAt,
+                DateTimeKind.Local => product.CreatedAt.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(product.CreatedAt, DateTimeKind.Utc)
+            };
 
         _context.Products.Add(product);
         try
