@@ -11,6 +11,7 @@ from decimal import Decimal
 import sqlite3
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 TARGET_SCHEMA = """
 CREATE TABLE IF NOT EXISTS "Products" (
@@ -34,7 +35,8 @@ def migrate(source_path: Path, target_path: Path, dry_run: bool = False) -> int:
     if not source_path.exists():
         raise FileNotFoundError(f"Source database not found: {source_path}")
 
-    src_conn = sqlite3.connect(f"file:{source_path}?mode=ro", uri=True)
+    src_uri = f"file:{quote(str(source_path.resolve()), safe='/:')}?mode=ro"
+    src_conn = sqlite3.connect(src_uri, uri=True)
     src_conn.row_factory = sqlite3.Row
     try:
         rows = src_conn.execute(
@@ -44,6 +46,13 @@ def migrate(source_path: Path, target_path: Path, dry_run: bool = False) -> int:
             ORDER BY Id
             """
         ).fetchall()
+        try:
+            seq_row = src_conn.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'Products'"
+            ).fetchone()
+            src_seq = seq_row[0] if seq_row else 0
+        except sqlite3.OperationalError:
+            src_seq = 0
     finally:
         src_conn.close()
 
@@ -80,6 +89,17 @@ def migrate(source_path: Path, target_path: Path, dry_run: bool = False) -> int:
                     for row in rows
                 ],
             )
+            high_water = max([src_seq] + [row["Id"] for row in rows])
+            if high_water > 0:
+                updated = dst_conn.execute(
+                    "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'Products'",
+                    (high_water,),
+                ).rowcount
+                if updated == 0:
+                    dst_conn.execute(
+                        "INSERT INTO sqlite_sequence (name, seq) VALUES ('Products', ?)",
+                        (high_water,),
+                    )
             migrated_count = dst_conn.execute("SELECT COUNT(*) FROM Products").fetchone()[0]
             target_prices = dst_conn.execute("SELECT Price FROM Products").fetchall()
             src_total_cents = sum(_to_cents(row["Price"]) for row in rows)
